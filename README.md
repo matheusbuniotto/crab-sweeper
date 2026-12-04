@@ -95,7 +95,7 @@ docker run --env-file .env -p 8000:8000 crabsweeper
 ```
 
 The same image runs on a VPS behind any reverse proxy, or as a Databricks App (point the app
-command at `uvicorn crabsweeper.app:app` and inject the same env).
+command at `uvicorn --factory crabsweeper.app:create_app` and inject the same env).
 
 ## Development
 

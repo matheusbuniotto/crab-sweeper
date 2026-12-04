@@ -27,7 +27,7 @@ npx --yes smee-client --url "$SMEE_URL" --target "http://localhost:$PORT/webhook
 pids+=($!)
 
 echo "app:   http://localhost:$PORT"
-uv run uvicorn crabsweeper.app:app --reload --port "$PORT" &
+uv run uvicorn --factory crabsweeper.app:create_app --reload --port "$PORT" &
 pids+=($!)
 
 wait

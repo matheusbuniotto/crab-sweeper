@@ -11,4 +11,4 @@ RUN pip install .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "crabsweeper.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "--factory", "crabsweeper.app:create_app", "--host", "0.0.0.0", "--port", "8000"]
