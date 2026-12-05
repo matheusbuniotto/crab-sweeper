@@ -1,4 +1,4 @@
-# CrabSweeper
+# Bug Sweeper
 
 A pull-request reviewer that combines **deterministic checks** with an **AI review**, and
 reports them in a single, self-updating comment — plus labels. It ships as a portable GitHub
@@ -21,7 +21,7 @@ webhook ──▶ verify signature ──▶ deterministic checks ──▶ AI r
 - **One comment**: keyed by a hidden `<!-- crabsweeper-review -->` marker, edited in place on
   every review (no comment spam).
 - **Simple fixes only**: the model may attach a `suggestion` block the author can apply with
-  one click. CrabSweeper never pushes to your branch.
+  one click. Bug Sweeper never pushes to your branch.
 - **Commands**: comment `@crabsweeper re-review` (or the configured mention) to re-run.
 
 ## Providers

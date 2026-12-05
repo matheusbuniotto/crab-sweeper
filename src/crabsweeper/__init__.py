@@ -1,4 +1,4 @@
-"""CrabSweeper: a deterministic + AI pull-request reviewer."""
+"""Bug Sweeper: a deterministic + AI pull-request reviewer."""
 
 from crabsweeper.models import (
     AiReview,

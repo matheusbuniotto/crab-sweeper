@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run CrabSweeper and its smee relay together for local development.
+# Run Bug Sweeper and its smee relay together for local development.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

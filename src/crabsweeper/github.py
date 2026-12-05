@@ -67,7 +67,7 @@ class GitHub:
         number: int,
         body: str,
     ) -> str:
-        """Edit this PR's existing CrabSweeper comment, or create the first one."""
+        """Edit this PR's existing Bug Sweeper comment, or create the first one."""
         headers = await self._auth(installation_id)
         existing = await self._find_comment(repo, number, headers)
         if existing is not None:

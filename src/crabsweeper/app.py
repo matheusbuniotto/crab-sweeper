@@ -21,7 +21,7 @@ logger = logging.getLogger("crabsweeper")
 
 def create_app(env: Mapping[str, str] = os.environ) -> FastAPI:
     """Standalone server: `uvicorn --factory crabsweeper.app:create_app`."""
-    app = FastAPI(title="CrabSweeper")
+    app = FastAPI(title="Bug Sweeper")
     app.include_router(create_router(settings_from_env(env)))
     return app
 

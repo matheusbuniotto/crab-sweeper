@@ -43,6 +43,6 @@ Only disable it if you point the webhook at a self-signed local tunnel.
 
 ## Verify it works
 
-Saving the App sends a `ping` event to the webhook. CrabSweeper answers `ignored` (expected).
+Saving the App sends a `ping` event to the webhook. Bug Sweeper answers `ignored` (expected).
 Open the smee channel page to watch deliveries, then open a PR (or comment
 `@crabsweeper re-review`) and the review comment should appear and update in place.
