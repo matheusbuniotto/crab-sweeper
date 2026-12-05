@@ -6,7 +6,7 @@ import base64
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-DEFAULT_MODEL = "openai/gpt-4o-mini"
+DEFAULT_MODEL = "z-ai/glm-5.3-flash"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MENTION = "@crabsweeper"
 DEFAULT_MAX_COST_USD = 0.10
