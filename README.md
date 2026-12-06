@@ -21,6 +21,8 @@ webhook ──▶ verify signature ──▶ deterministic checks ──▶ AI r
 - **Review rules**: reusable reviewer guidance lives in
   [`src/crabsweeper/review_rules.md`](src/crabsweeper/review_rules.md) and is appended to the
   system prompt. When a review is corrected, add a rule there, worded for any repository.
+  The plan to measure and evolve these rules is in
+  [`docs/self-improvement.md`](docs/self-improvement.md) (pt-BR).
 - **One comment**: keyed by a hidden `<!-- crabsweeper-review -->` marker, edited in place on
   every review (no comment spam).
 - **Simple fixes only**: the model may attach a `suggestion` block the author can apply with
