@@ -82,11 +82,21 @@ def render(review: Review) -> str:
 
 def _footer(review: Review) -> str:
     parts = [f"_🪓 Orc watch the gate. Reviewed head `{review.request.head_sha or 'unknown'}`"]
+    if review.ai.reviewer:
+        parts.append(f"reviewer `{review.ai.reviewer}`")
     if review.ai.model:
         parts.append(f"model `{review.ai.model}`")
     if review.ai.cost_usd is not None:
         parts.append(f"cost ${review.ai.cost_usd:.4f}")
+    elif review.ai.input_tokens is not None and review.ai.output_tokens is not None:
+        parts.append(
+            f"tokens {_count(review.ai.input_tokens)} in / {_count(review.ai.output_tokens)} out"
+        )
     return " · ".join(parts) + "._"
+
+
+def _count(tokens: int) -> str:
+    return f"{tokens / 1000:.1f}k" if tokens >= 1000 else str(tokens)
 
 
 def verdict(review: Review) -> str:

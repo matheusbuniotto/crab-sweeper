@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import Protocol
 
 from crabsweeper import ai as ai_module
+from crabsweeper import commandcode
 from crabsweeper.checks import run_checks
 from crabsweeper.config import Provider, Settings
 from crabsweeper.models import AiReview, Check, PullRequest, Review, ReviewRequest
@@ -16,6 +17,7 @@ from crabsweeper.render import labels_for, render, render_in_progress
 logger = logging.getLogger("crabsweeper")
 
 Reviewer = Callable[[Provider, PullRequest, Sequence[Check]], Awaitable[AiReview]]
+AgentReviewer = Callable[..., Awaitable[AiReview]]
 
 
 class GitHubLike(Protocol):
@@ -29,6 +31,8 @@ class GitHubLike(Protocol):
         self, installation_id: int, repo: str, number: int, labels: Sequence[str]
     ) -> None: ...
 
+    async def installation_token(self, installation_id: int) -> str: ...
+
 
 async def run_review(
     settings: Settings,
@@ -36,6 +40,7 @@ async def run_review(
     request: ReviewRequest,
     *,
     reviewer: Reviewer = ai_module.review,
+    agent: AgentReviewer = commandcode.review,
 ) -> str:
     """Read the PR, run both halves, and post one updated comment plus labels."""
     pull = await github.pull(request.installation_id, request.repo, request.number)
@@ -49,7 +54,7 @@ async def run_review(
         render_in_progress(request),
     )
     checks = run_checks(pull)
-    ai = await _ai(settings, pull, checks, reviewer)
+    ai = await review_ai(settings, github, request, pull, checks, reviewer=reviewer, agent=agent)
     review = Review(request=request, pull=pull, checks=checks, ai=ai)
     body = render(review)
     comment_id = await github.upsert_comment(
@@ -67,7 +72,31 @@ def _with_head(request: ReviewRequest, pull: PullRequest) -> ReviewRequest:
     return replace(request, head_sha=pull.head_sha)
 
 
-async def _ai(
+async def review_ai(  # noqa: PLR0913 — the reviewers are seams for tests
+    settings: Settings,
+    github: GitHubLike,
+    request: ReviewRequest,
+    pull: PullRequest,
+    checks: Sequence[Check],
+    *,
+    reviewer: Reviewer = ai_module.review,
+    agent: AgentReviewer = commandcode.review,
+) -> AiReview:
+    """The `cmd` agent when selected, falling back to the OpenRouter reviewer on any failure."""
+    if settings.reviewer == "cmd":
+        try:
+            token = await github.installation_token(request.installation_id)
+            return await agent(
+                settings.cmd, pull, checks, token=token, rules=settings.provider.review_rules
+            )
+        except commandcode.CmdReviewError as exc:
+            logger.warning("cmd review failed (%s); falling back to openrouter", exc)
+        except Exception as exc:  # noqa: BLE001 — any agent failure falls back
+            logger.warning("cmd review failed (%s); falling back to openrouter", type(exc).__name__)
+    return await _openrouter(settings, pull, checks, reviewer)
+
+
+async def _openrouter(
     settings: Settings,
     pull: PullRequest,
     checks: Sequence[Check],

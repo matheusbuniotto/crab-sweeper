@@ -69,6 +69,9 @@ class _FakeGitHub:
     ) -> None:
         self.labels.append(tuple(labels))
 
+    async def installation_token(self, installation_id: int) -> str:
+        return "ghs_installation_token"
+
 
 def _ai() -> AiReview:
     return AiReview(

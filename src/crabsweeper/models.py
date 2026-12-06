@@ -83,6 +83,9 @@ class AiReview:
     rank_score: int | None = None
     model: str = ""
     cost_usd: float | None = None
+    reviewer: str = ""
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

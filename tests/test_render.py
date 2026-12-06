@@ -1,5 +1,7 @@
 """The review comment mirrors the maintainer format."""
 
+from dataclasses import replace
+
 from crabsweeper.models import AiReview, Check, Finding, PullRequest, Review, ReviewRequest
 from crabsweeper.render import MARKER, labels_for, render, render_in_progress, verdict
 
@@ -91,3 +93,24 @@ def test_final_review_speaks_orc_but_keeps_the_marker() -> None:
     assert "Bugs bleed" in text
     assert "Orc watch the gate" in text
     assert "Crab" not in text and "🦀" not in text
+
+
+def test_the_footer_names_the_cmd_reviewer_and_its_tokens() -> None:
+    base = _review()
+    ai = replace(
+        base.ai, reviewer="cmd", model="vendor/model", input_tokens=18250, output_tokens=420
+    )
+    footer = render(replace(base, ai=ai)).rstrip().splitlines()[-1]
+    assert "reviewer `cmd`" in footer
+    assert "model `vendor/model`" in footer
+    assert "tokens 18.2k in / 420 out" in footer
+    assert "$" not in footer
+
+
+def test_the_footer_keeps_the_openrouter_cost() -> None:
+    base = _review()
+    ai = replace(base.ai, reviewer="openrouter", model="m", cost_usd=0.0021, input_tokens=9)
+    footer = render(replace(base, ai=ai)).rstrip().splitlines()[-1]
+    assert "reviewer `openrouter`" in footer
+    assert "cost $0.0021" in footer
+    assert "tokens" not in footer
