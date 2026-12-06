@@ -7,6 +7,7 @@ needs, so deleting or unloading a rule fails the suite.
 import pytest
 
 from crabsweeper.ai import BASE_PROMPT, SYSTEM_PROMPT, load_rules
+from private_names import leaks
 
 
 def test_the_rules_are_appended_to_the_system_prompt() -> None:
@@ -53,6 +54,4 @@ def test_each_known_failure_mode_has_a_rule(failure_mode: str, phrases: list[str
 
 
 def test_the_rules_stay_repository_agnostic() -> None:
-    rules = load_rules().lower()
-    for specific in ("bakery", "monty", "aws-durable", "folder.py"):
-        assert specific not in rules
+    assert not leaks(load_rules()), "a rule names a private repository or its code"
