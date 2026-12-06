@@ -1,4 +1,4 @@
-# CrabSweeper
+# Bug Sweeper
 
 A pull-request reviewer that combines **deterministic checks** with an **AI review**, and
 reports them in a single, self-updating comment — plus labels. It ships as a portable GitHub
@@ -21,7 +21,7 @@ webhook ──▶ verify signature ──▶ deterministic checks ──▶ AI r
 - **One comment**: keyed by a hidden `<!-- crabsweeper-review -->` marker, edited in place on
   every review (no comment spam).
 - **Simple fixes only**: the model may attach a `suggestion` block the author can apply with
-  one click. CrabSweeper never pushes to your branch.
+  one click. Bug Sweeper never pushes to your branch.
 - **Commands**: comment `@crabsweeper re-review` (or the configured mention) to re-run.
 
 ## Providers
@@ -95,7 +95,7 @@ docker run --env-file .env -p 8000:8000 crabsweeper
 ```
 
 The same image runs on a VPS behind any reverse proxy, or as a Databricks App (point the app
-command at `uvicorn crabsweeper.app:app` and inject the same env).
+command at `uvicorn --factory crabsweeper.app:create_app` and inject the same env).
 
 ## Development
 

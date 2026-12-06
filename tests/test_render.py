@@ -79,4 +79,15 @@ def test_render_in_progress_contains_marker_and_status() -> None:
     text = render_in_progress(req)
     assert MARKER in text
     assert "in progress" in text
-    assert "Crab picked this to work and review" in text
+    assert "Bug Sweeper review" in text
+    assert "Orc take this fight" in text
+    assert "Crab" not in text and "🦀" not in text
+
+
+def test_final_review_speaks_orc_but_keeps_the_marker() -> None:
+    text = render(_review(findings=(Finding("P1", "Null deref", "x is None here"),)))
+    assert text.startswith(MARKER)
+    assert "# Bug Sweeper review" in text
+    assert "Bugs bleed" in text
+    assert "Orc watch the gate" in text
+    assert "Crab" not in text and "🦀" not in text

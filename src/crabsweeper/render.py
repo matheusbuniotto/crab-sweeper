@@ -7,13 +7,13 @@ from crabsweeper.models import AiReview, Check, FileChange, Finding, Review, Rev
 MARKER = "<!-- crabsweeper-review -->"
 SEVERE = frozenset({"P0", "P1"})
 
-CRAB_RANKS: dict[int, tuple[str, str, str]] = {
-    6: ("🦀 challenger crab", "S", "Exceptional readiness"),
-    5: ("🦞 diamond lobster", "A", "Very strong readiness"),
-    4: ("🐚 platinum hermit", "B", "Good normal PR; ordinary maintainer review"),
-    3: ("🦐 gold shrimp", "C", "Useful, but confidence is limited"),
-    2: ("🦪 silver shellfish", "D", "Proof or implementation needs work"),
-    1: ("🧂 unranked krab", "F", "Not merge-ready"),
+ORC_RANKS: dict[int, tuple[str, str, str]] = {
+    6: ("👑 war-boss", "S", "Exceptional readiness"),
+    5: ("🪓 axe champion", "A", "Very strong readiness"),
+    4: ("🛡️ shield grunt", "B", "Good normal PR; ordinary maintainer review"),
+    3: ("🥾 raw recruit", "C", "Useful, but confidence is limited"),
+    2: ("🦴 bone-picker", "D", "Proof or implementation needs work"),
+    1: ("🏳️ camp scrub", "F", "Not merge-ready"),
 }
 
 
@@ -22,14 +22,14 @@ def render_in_progress(request: ReviewRequest) -> str:
     sha_short = head_sha[:12] if len(head_sha) >= 12 else head_sha
     lines = [
         MARKER,
-        f"CrabSweeper review: in progress. _Reviewed head `{sha_short}`._",
+        f"Bug Sweeper review: in progress. _Reviewed head `{sha_short}`._",
         "",
-        "# CrabSweeper review",
+        "# Bug Sweeper review",
         "",
-        "🦀 **Crab picked this to work and review...**",
+        "🪓 **Orc take this fight. Orc hunt bugs...**",
         "",
-        "Gathering diff, running deterministic checks, and preparing the AI review."
-        " This comment will update automatically once complete.",
+        "Orc sharpen axe. Gathering diff, running deterministic checks, preparing AI review."
+        " This comment update by itself when battle done.",
     ]
     return "\n".join(lines).rstrip() + "\n"
 
@@ -42,12 +42,17 @@ def render(review: Review) -> str:
         if _blocked(review)
         else "needs maintainer review before merge"
     )
+    war_cry = (
+        "🪓 Bugs bleed. Orc not happy." if _blocked(review) else "🪓 Field quiet. Orc find no bugs."
+    )
 
     lines = [
         MARKER,
-        f"CrabSweeper review: {headline}. _Reviewed head `{sha_short}`._",
+        f"Bug Sweeper review: {headline}. _Reviewed head `{sha_short}`._",
         "",
-        "# CrabSweeper review",
+        "# Bug Sweeper review",
+        "",
+        f"**{war_cry}**",
         "",
         "## What this changes",
         "",
@@ -76,7 +81,7 @@ def render(review: Review) -> str:
 
 
 def _footer(review: Review) -> str:
-    parts = [f"_Reviewed head `{review.request.head_sha or 'unknown'}`"]
+    parts = [f"_🪓 Orc watch the gate. Reviewed head `{review.request.head_sha or 'unknown'}`"]
     if review.ai.model:
         parts.append(f"model `{review.ai.model}`")
     if review.ai.cost_usd is not None:
@@ -115,7 +120,11 @@ def _priority(review: Review) -> str:
 def _merge_readiness(review: Review, sha_short: str) -> list[str]:
     blocked = _blocked(review)
     icon = "🛑" if blocked else "✅"
-    title = "Changes requested" if blocked else "Ready for maintainer review"
+    title = (
+        "Changes requested. Bugs still alive."
+        if blocked
+        else "Ready for maintainer review. Path clear."
+    )
     priority = _priority(review)
 
     text = review.ai.readiness or ("Blocking items remain." if blocked else "Ready to merge.")
@@ -133,9 +142,9 @@ def _merge_readiness(review: Review, sha_short: str) -> list[str]:
 
 
 def _format_rank(score: int | None) -> str:
-    if score is None or score not in CRAB_RANKS:
-        return "🌊 off-meta tidepool"
-    name = CRAB_RANKS[score][0]
+    if score is None or score not in ORC_RANKS:
+        return "🌫️ lost in the mud"
+    name = ORC_RANKS[score][0]
     return f"{name} **({score}/6)**"
 
 
@@ -252,7 +261,7 @@ def _generate_diagram(review: Review) -> str:
             "    D --> C"
         )
     return (
-        "flowchart LR\n    A[Pull Request] --> B[CrabSweeper Checks]\n    B --> C[Verified Review]"
+        "flowchart LR\n    A[Pull Request] --> B[Bug Sweeper Checks]\n    B --> C[Verified Review]"
     )
 
 
@@ -373,15 +382,13 @@ def _technical_review(review: Review) -> list[str]:
 
 def _rating_scale_table() -> list[str]:
     return [
-        "| Score | Internal tier | Crab rank | Meaning |",
+        "| Score | Internal tier | Orc rank | Meaning |",
         "|---:|:---:|---|---|",
-        "| **6/6** | S | 🦀 challenger crab | Exceptional readiness |",
-        "| **5/6** | A | 🦞 diamond lobster | Very strong readiness |",
-        "| **4/6** | B | 🐚 platinum hermit | Good normal PR; ordinary maintainer review |",
-        "| **3/6** | C | 🦐 gold shrimp | Useful, but confidence is limited |",
-        "| **2/6** | D | 🦪 silver shellfish | Proof or implementation needs work |",
-        "| **1/6** | F | 🧂 unranked krab | Not merge-ready |",
-        "| N/A | NA | 🌊 off-meta tidepool | Rating does not apply |",
+        *(
+            f"| **{score}/6** | {tier} | {name} | {meaning} |"
+            for score, (name, tier, meaning) in ORC_RANKS.items()
+        ),
+        "| N/A | NA | 🌫️ lost in the mud | Rating does not apply |",
         "",
         "Overall follows the weaker of proof and patch quality.",
     ]
@@ -389,7 +396,7 @@ def _rating_scale_table() -> list[str]:
 
 def _workflow_explanation() -> list[str]:
     return [
-        "- CrabSweeper keeps one durable marker-backed review comment per issue or PR.",
+        "- Bug Sweeper keep one war-banner comment per issue or PR.",
         "- Re-runs edit this comment so the latest verdict, findings, and automation markers"
         " stay together instead of adding duplicate bot comments.",
         "- Comment `@crabsweeper re-review` on an open PR to request a fresh review.",
