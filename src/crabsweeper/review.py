@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 from typing import Protocol
 
 from crabsweeper import ai as ai_module
@@ -37,13 +38,16 @@ async def run_review(
     reviewer: Reviewer = ai_module.review,
 ) -> str:
     """Read the PR, run both halves, and post one updated comment plus labels."""
+    pull = await github.pull(request.installation_id, request.repo, request.number)
+    # Mention-triggered requests carry no head SHA (issue_comment payloads lack it),
+    # so the one the pull read returns is the source of truth for them.
+    request = _with_head(request, pull)
     await github.upsert_comment(
         request.installation_id,
         request.repo,
         request.number,
         render_in_progress(request),
     )
-    pull = await github.pull(request.installation_id, request.repo, request.number)
     checks = run_checks(pull)
     ai = await _ai(settings, pull, checks, reviewer)
     review = Review(request=request, pull=pull, checks=checks, ai=ai)
@@ -55,6 +59,12 @@ async def run_review(
         request.installation_id, request.repo, request.number, labels_for(review)
     )
     return comment_id
+
+
+def _with_head(request: ReviewRequest, pull: PullRequest) -> ReviewRequest:
+    if request.head_sha or not pull.head_sha:
+        return request
+    return replace(request, head_sha=pull.head_sha)
 
 
 async def _ai(

@@ -34,6 +34,7 @@ class PullRequest:
     draft: bool
     mergeable: bool | None
     files: tuple[FileChange, ...]
+    head_sha: str = ""
 
     @property
     def additions(self) -> int:

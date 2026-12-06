@@ -45,7 +45,7 @@ async def main(repo: str, number: int) -> None:
         installation_id=installation,
         repo=repo,
         number=number,
-        head_sha="",
+        head_sha=pull.head_sha,
         action="dry-run",
     )
     print(render(Review(request=request, pull=pull, checks=checks, ai=ai)))
