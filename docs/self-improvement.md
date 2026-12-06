@@ -3,7 +3,7 @@
 Status: plano. Nada aqui está construído ainda.
 
 Objetivo: o Bug Sweeper revisa melhor a cada mês sem retreinar pesos de modelo. O que muda
-é texto: as instruções do prompt e o `review_rules.md`. Toda mudança passa por um eval com
+é texto: as instruções do prompt e as regras de review (`REVIEW_RULES_PATH`). Toda mudança passa por um eval com
 casos reais e vira um PR que o dono aprova.
 
 ## Resumo
@@ -17,13 +17,15 @@ casos reais e vira um PR que o dono aprova.
 
 ## Onde estamos hoje
 
-- `ai.py` monta `SYSTEM_PROMPT = BASE_PROMPT + review_rules.md`. Uma chamada, sem tools.
+- `ai.py` monta `system_prompt(rules) = BASE_PROMPT + regras`. Uma chamada, sem tools.
+- As regras não ficam neste repo: são config do deploy, lidas de `REVIEW_RULES_PATH` (arquivo
+  ou pasta de `*.md`) na máquina que roda o bot. Abaixo, `review_rules.md` é esse conteúdo.
 - O modelo padrão é `z-ai/glm-5.3-flash` (`config.py`), `temperature: 0.1`, saída JSON.
 - O modelo vê título, body, checks determinísticos e o diff. Nada mais.
 - O diff é cortado em `MAX_DIFF_CHARS = 24000`, na ordem da API do GitHub (alfabética).
 - Não há busca no repositório. A permissão `Contents: Read` já existe, mas não é usada.
-- `review_rules.md` tem 6 seções, escritas à mão a partir de correções.
-  `tests/test_review_rules.py` só garante que o texto está lá. Não mede efeito.
+- As regras do deploy têm 6 seções, escritas à mão a partir de correções.
+  `tests/test_review_rules.py` testa o carregamento com um fixture. Não mede efeito.
 - Não há banco nem log de reviews. O comentário é editado no lugar a cada review.
 - Webhooks tratados (`events.py`): `pull_request` (`opened`, `synchronize`,
   `ready_for_review`, `reopened`) e `issue_comment` `created` com a menção.

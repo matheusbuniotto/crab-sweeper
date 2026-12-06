@@ -18,9 +18,11 @@ webhook ──▶ verify signature ──▶ deterministic checks ──▶ AI r
   merge conflicts. Two of these (`secrets`, `mergeable`) **block**; the rest warn.
 - **AI review**: the model reads the diff and the linked issue and returns a summary, kind,
   worth-it verdict, findings (`P0`–`P3`), a "before merge" checklist, and labels.
-- **Review rules**: reusable reviewer guidance lives in
-  [`src/crabsweeper/review_rules.md`](src/crabsweeper/review_rules.md) and is appended to the
-  system prompt. When a review is corrected, add a rule there, worded for any repository.
+- **Review rules**: reviewer guidance is deployment config, not part of the package. Point
+  `REVIEW_RULES_PATH` at a local markdown file, or at a folder whose `*.md` files are joined in
+  name order, and it is appended to the system prompt. Start from
+  [`review_rules.example.md`](review_rules.example.md). When a review is corrected, add a
+  rule there, worded for any repository.
   The plan to measure and evolve these rules is in
   [`docs/self-improvement.md`](docs/self-improvement.md) (pt-BR).
 - **One comment**: keyed by a hidden `<!-- crabsweeper-review -->` marker, edited in place on
@@ -78,6 +80,13 @@ without per-token prices a pre-flight estimate cannot be exact.
 | `GITHUB_WEBHOOK_SECRET` | The webhook secret you set on the App |
 | `CRABSWEEPER_MENTION` | Trigger handle (default `@crabsweeper`) |
 | `PORT` | HTTP port (default `8000`) |
+| `REVIEW_RULES_PATH` | Review rules: a `.md` file, or a folder of `*.md` joined in name order |
+
+`REVIEW_RULES_PATH` unset, or pointing at a path that does not exist, runs the review
+without extra rules and logs one line saying so. A path that exists but cannot be read
+(permissions, not UTF-8, neither file nor folder) stops startup with an error naming the
+variable. In Docker, mount the rules read-only and point the variable at the mount:
+`-v /srv/bug-sweeper/rules:/rules:ro -e REVIEW_RULES_PATH=/rules`.
 
 ## Run locally
 
