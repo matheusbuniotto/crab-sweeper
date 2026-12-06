@@ -18,6 +18,9 @@ webhook ──▶ verify signature ──▶ deterministic checks ──▶ AI r
   merge conflicts. Two of these (`secrets`, `mergeable`) **block**; the rest warn.
 - **AI review**: the model reads the diff and the linked issue and returns a summary, kind,
   worth-it verdict, findings (`P0`–`P3`), a "before merge" checklist, and labels.
+- **Review rules**: reusable reviewer guidance lives in
+  [`src/crabsweeper/review_rules.md`](src/crabsweeper/review_rules.md) and is appended to the
+  system prompt. When a review is corrected, add a rule there, worded for any repository.
 - **One comment**: keyed by a hidden `<!-- crabsweeper-review -->` marker, edited in place on
   every review (no comment spam).
 - **Simple fixes only**: the model may attach a `suggestion` block the author can apply with
