@@ -1,8 +1,11 @@
 """The two halves meet in `run_review`, which posts exactly one comment."""
 
 from collections.abc import Sequence
+from dataclasses import replace
+from typing import Any
 
 from crabsweeper.config import Provider, Settings
+from crabsweeper.events import parse_review_request
 from crabsweeper.models import AiReview, PullRequest, ReviewRequest
 from crabsweeper.render import MARKER
 from crabsweeper.review import run_review
@@ -112,3 +115,23 @@ async def test_a_failing_model_degrades_instead_of_raising() -> None:
 
     await run_review(_settings(configured=True), github, _request(), reviewer=reviewer)
     assert "AI review unavailable" in github.comments[0]
+
+
+async def test_a_mention_triggered_review_shows_the_real_head() -> None:
+    # An issue_comment payload carries no head SHA; the pull read must supply it.
+    payload: dict[str, Any] = {
+        "action": "created",
+        "installation": {"id": 1},
+        "repository": {"full_name": "acme/widgets"},
+        "issue": {"number": 1, "pull_request": {"url": "https://api.github.com/pulls/1"}},
+        "comment": {"body": "@crabsweeper re-review"},
+    }
+    request = parse_review_request("issue_comment", payload, mention="@crabsweeper")
+    assert request is not None
+    assert request.head_sha == ""
+    github = _FakeGitHub(replace(_pull(), head_sha="def4567890abcdef1234"))
+
+    await run_review(_settings(configured=False), github, request)
+    assert "def4567890ab" in github.history[0]
+    assert "def4567890ab" in github.comments[0]
+    assert "unknown" not in github.comments[0]
