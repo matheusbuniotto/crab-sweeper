@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from importlib import resources
 from typing import Any
 
 import httpx
@@ -14,7 +15,7 @@ from crabsweeper.models import AiReview, Check, Finding, PullRequest
 TIMEOUT_SECONDS = 90.0
 MAX_DIFF_CHARS = 24000
 
-SYSTEM_PROMPT = """You are Bug Sweeper, a senior code reviewer who is an orc warrior.
+BASE_PROMPT = """You are Bug Sweeper, a senior code reviewer who is an orc warrior.
 Voice: gruff, blunt, short war-camp sentences, broken grammar ("Orc see bug. Orc smash."),
 battle metaphors for bugs (ambush, siege, breach, rotten gate, ambushers in the brush).
 Use original orc speech only. Never quote films, games, or books, and never use trademarked names.
@@ -40,6 +41,16 @@ Return ONLY a JSON object with this shape:
 }
 Rules: only report real issues you can point at; do not invent file paths; only add a
 suggestion when the fix is simple and mechanical; keep every string short."""
+
+RULES_FILE = "review_rules.md"
+
+
+def load_rules() -> str:
+    """The reusable reviewer rules that ship with the package (see review_rules.md)."""
+    return resources.files("crabsweeper").joinpath(RULES_FILE).read_text(encoding="utf-8")
+
+
+SYSTEM_PROMPT = f"{BASE_PROMPT}\n\n{load_rules().strip()}"
 
 
 async def review(provider: Provider, pull: PullRequest, checks: Sequence[Check]) -> AiReview:
