@@ -14,6 +14,9 @@ DEFAULT_MENTION = "@crabsweeper"
 DEFAULT_MAX_COST_USD = 0.10
 DEFAULT_MAX_OUTPUT_TOKENS = 1200
 DEFAULT_SIZE_THRESHOLD = 400
+REVIEWERS = frozenset({"openrouter", "cmd"})
+DEFAULT_CMD_MAX_TURNS = 25
+DEFAULT_CMD_TIMEOUT_SECONDS = 300.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +60,18 @@ class Provider:
 
 
 @dataclass(frozen=True, slots=True)
+class CmdReviewer:
+    """The Command Code CLI (`cmd`) as a reviewer that can read the checked-out repository."""
+
+    binary: str = "cmd"
+    model: str = ""
+    max_turns: int = DEFAULT_CMD_MAX_TURNS
+    timeout_seconds: float = DEFAULT_CMD_TIMEOUT_SECONDS
+    max_concurrency: int = 1
+    checkout_dir: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     app_id: str
     private_key: str
@@ -64,6 +79,8 @@ class Settings:
     provider: Provider
     mention: str
     port: int
+    reviewer: str = "openrouter"
+    cmd: CmdReviewer = field(default_factory=CmdReviewer)
 
     @property
     def github_configured(self) -> bool:
@@ -78,7 +95,28 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
         provider=provider_from_env(env),
         mention=env.get("CRABSWEEPER_MENTION", DEFAULT_MENTION),
         port=int(env.get("PORT", "8000")),
+        reviewer=_reviewer(env),
+        cmd=cmd_from_env(env),
     )
+
+
+def cmd_from_env(env: Mapping[str, str]) -> CmdReviewer:
+    """Limits for the `cmd` reviewer. Generic defaults; every value is a deploy-time choice."""
+    return CmdReviewer(
+        binary=env.get("CMD_PATH") or "cmd",
+        model=env.get("CMD_MODEL", ""),
+        max_turns=int(env.get("CMD_MAX_TURNS") or DEFAULT_CMD_MAX_TURNS),
+        timeout_seconds=float(env.get("CMD_TIMEOUT_SECONDS") or DEFAULT_CMD_TIMEOUT_SECONDS),
+        max_concurrency=max(1, int(env.get("CMD_MAX_CONCURRENCY") or 1)),
+        checkout_dir=env.get("CMD_CHECKOUT_DIR", ""),
+    )
+
+
+def _reviewer(env: Mapping[str, str]) -> str:
+    kind = env.get("REVIEWER", "openrouter").strip().lower() or "openrouter"
+    if kind not in REVIEWERS:
+        raise ValueError(f"REVIEWER={kind!r} is not one of {sorted(REVIEWERS)}")
+    return kind
 
 
 def provider_from_env(env: Mapping[str, str]) -> Provider:

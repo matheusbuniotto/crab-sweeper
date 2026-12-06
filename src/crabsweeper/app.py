@@ -36,6 +36,7 @@ def create_router(settings: Settings) -> APIRouter:
             "status": "ok",
             "github": "configured" if settings.github_configured else "unconfigured",
             "provider": "configured" if settings.provider.configured else "unconfigured",
+            "reviewer": settings.reviewer,
         }
 
     @router.post("/webhook")

@@ -159,6 +159,10 @@ class GitHub:
         response.raise_for_status()
         return response.json()
 
+    async def installation_token(self, installation_id: int) -> str:
+        """The installation token, for a read-only fetch of the pull request head."""
+        return await self._token(installation_id)
+
     async def _auth(self, installation_id: int) -> dict[str, str]:
         return {"Authorization": f"token {await self._token(installation_id)}", "Accept": ACCEPT}
 

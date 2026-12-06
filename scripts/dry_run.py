@@ -2,6 +2,7 @@
 """Dry-run a review: fetch a PR, run both halves, print the comment. Posts nothing.
 
 Usage: uv run python scripts/dry_run.py <owner/repo> <number>
+Honors REVIEWER=cmd (falling back to OpenRouter) exactly like the server.
 """
 
 from __future__ import annotations
@@ -10,12 +11,12 @@ import asyncio
 import os
 import sys
 
-from crabsweeper.ai import review as ai_review
 from crabsweeper.checks import run_checks
 from crabsweeper.config import settings_from_env
 from crabsweeper.github import GitHub
 from crabsweeper.models import Review, ReviewRequest
 from crabsweeper.render import render
+from crabsweeper.review import review_ai
 
 
 def _load_env(path: str = ".env") -> None:
@@ -37,17 +38,17 @@ async def main(repo: str, number: int) -> None:
     try:
         installation = await github.installation_id(repo)
         pull = await github.pull(installation, repo, number)
+        request = ReviewRequest(
+            installation_id=installation,
+            repo=repo,
+            number=number,
+            head_sha=pull.head_sha,
+            action="dry-run",
+        )
         checks = run_checks(pull)
-        ai = await ai_review(settings.provider, pull, checks)
+        ai = await review_ai(settings, github, request, pull, checks)
     finally:
         await github.aclose()
-    request = ReviewRequest(
-        installation_id=installation,
-        repo=repo,
-        number=number,
-        head_sha=pull.head_sha,
-        action="dry-run",
-    )
     print(render(Review(request=request, pull=pull, checks=checks, ai=ai)))
 
 

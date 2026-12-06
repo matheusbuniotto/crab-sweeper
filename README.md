@@ -70,6 +70,54 @@ Output tokens and diff size are hard-bounded; the actual `usage.cost` returned b
 gateway is shown in the comment footer (`cost $0.0021`). The USD ceiling is best-effort:
 without per-token prices a pre-flight estimate cannot be exact.
 
+## Repo-aware reviewer: Command Code (`cmd`)
+
+The OpenRouter reviewer sees only the PR body and a diff cut at 24k characters, so it can
+claim that something is missing when it lives in a file outside the diff. With
+`REVIEWER=cmd`, Bug Sweeper hands the review to the [Command Code](https://commandcode.ai/docs)
+CLI, a coding agent that reads the checked-out repository before it answers.
+
+How a run works:
+
+1. The PR head is fetched into a fresh temporary directory (`git init`, then
+   `git fetch --depth=1 origin <head sha>` and a detached checkout). The installation token
+   reaches git only as a one-off `http.extraheader` in git's environment
+   (`GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0`): never in argv, never in
+   `.git/config`, never in logs.
+2. Any `.commandcode/` folder the PR ships is replaced by settings that deny shell, edit,
+   write, web, and MCP tools. `cmd -p` then runs there in `plan` (read-only) mode with
+   `--max-turns`, `--no-session`, `--safe-mode`, `--no-skills`, and `--no-plugins`. The prompt
+   goes in on stdin and holds the same persona and JSON contract, the deployment's review
+   rules, the PR title and body, the changed files, and the diff, plus an instruction to read
+   a file before calling anything missing.
+3. `cmd` gets an allowlisted environment (`PATH`, `HOME`, locale, proxy,
+   `COMMAND_CODE_API_KEY`, ...). The App key, webhook secret, and gateway key are not in it.
+4. The final `result` line's `finalText` must parse as the review JSON. A non-zero exit, a
+   timeout, a max-turns cap hit, or a bad answer logs the reason and falls back to the
+   OpenRouter reviewer. The checkout is removed on every path.
+5. Runs share a process-wide bound (`CMD_MAX_CONCURRENCY`, default 1), so a burst of webhooks
+   queues instead of starting many agents.
+
+The comment footer names the reviewer and model; for `cmd` it shows tokens
+(`tokens 162.0k in / 6.5k out`) since the CLI reports no price.
+
+| Variable | Meaning |
+|---|---|
+| `REVIEWER` | `openrouter` (default) or `cmd` |
+| `CMD_PATH` | The `cmd` binary (default `cmd` on `PATH`) |
+| `CMD_MODEL` | Model for `cmd --model`; unset uses the CLI's default |
+| `CMD_MAX_TURNS` | Turn cap per review (default `25`); hitting it falls back |
+| `CMD_TIMEOUT_SECONDS` | Wall-clock limit per review (default `300`); the process group is killed |
+| `CMD_MAX_CONCURRENCY` | Concurrent `cmd` runs (default `1`) |
+| `CMD_CHECKOUT_DIR` | Parent folder for temporary checkouts (default: the system temp dir) |
+| `COMMAND_CODE_API_KEY` | How a headless server logs `cmd` in; passed through to `cmd` only |
+
+Server setup: install Node.js, then `npm i -g command-code@latest`. On a machine with a
+browser, `cmd login` once is enough. On a headless server, create an API key in Command Code
+Studio and set `COMMAND_CODE_API_KEY`; `cmd status` should then report
+`Source: $COMMAND_CODE_API_KEY`. The server also needs `git` 2.32 or newer. The Docker image
+above does not include Node or `cmd`; add them to the image or run the app on the host.
+
 ## Configuration
 
 | Variable | Meaning |

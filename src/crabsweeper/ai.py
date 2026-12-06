@@ -75,6 +75,7 @@ async def review(provider: Provider, pull: PullRequest, checks: Sequence[Check])
         content if isinstance(content, str) else "",
         model=model,
         cost_usd=_cost(data),
+        reviewer="openrouter",
     )
 
 
@@ -84,7 +85,12 @@ def choose_model(provider: Provider, pull: PullRequest) -> str:
 
 
 def user_prompt(pull: PullRequest, checks: Sequence[Check]) -> str:
-    lines = [
+    return "\n\n".join([*pull_context(pull, checks), "# Diff", diff_text(pull)])
+
+
+def pull_context(pull: PullRequest, checks: Sequence[Check]) -> list[str]:
+    """The pull request and the deterministic results, as prompt sections."""
+    return [
         f"# Pull request\n{pull.repo}#{pull.number}: {pull.title}",
         f"Author: {pull.author}",
         f"Body:\n{pull.body or '(empty)'}",
@@ -92,20 +98,35 @@ def user_prompt(pull: PullRequest, checks: Sequence[Check]) -> str:
         "\n".join(
             f"- {check.name}: {'pass' if check.ok else 'fail'} — {check.detail}" for check in checks
         ),
-        "# Diff",
-        _diff(pull),
     ]
-    return "\n\n".join(lines)
 
 
-def parse_review(content: str, *, model: str = "", cost_usd: float | None = None) -> AiReview:
+def parse_review(
+    content: str,
+    *,
+    model: str = "",
+    cost_usd: float | None = None,
+    reviewer: str = "",
+) -> AiReview:
     """Parse the model's JSON. A malformed reply degrades to a summary-only review."""
     try:
         data = json.loads(_strip_fence(content))
     except (ValueError, TypeError):
-        return _fallback(content, model, cost_usd)
+        return _fallback(content, model, cost_usd, reviewer)
     if not isinstance(data, dict):
-        return _fallback(content, model, cost_usd)
+        return _fallback(content, model, cost_usd, reviewer)
+    return review_from_data(data, model=model, cost_usd=cost_usd, reviewer=reviewer)
+
+
+def review_from_data(
+    data: Mapping[str, Any],
+    *,
+    model: str = "",
+    cost_usd: float | None = None,
+    reviewer: str = "",
+    tokens: tuple[int, int] | None = None,
+) -> AiReview:
+    """Build the review from an already-decoded JSON object in the output contract."""
     rank_score = data.get("rank_score")
     rank_score_val = (
         max(1, min(6, int(rank_score))) if isinstance(rank_score, (int, float)) else None
@@ -137,6 +158,9 @@ def parse_review(content: str, *, model: str = "", cost_usd: float | None = None
         rank_score=rank_score_val,
         model=model,
         cost_usd=cost_usd,
+        reviewer=reviewer,
+        input_tokens=tokens[0] if tokens else None,
+        output_tokens=tokens[1] if tokens else None,
     )
 
 
@@ -146,14 +170,14 @@ def _cost(data: object) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
-def _diff(pull: PullRequest) -> str:
+def diff_text(pull: PullRequest, limit: int = MAX_DIFF_CHARS) -> str:
     chunks = [
         f"## {change.filename} (+{change.additions}/-{change.deletions})\n{change.patch}"
         for change in pull.files
     ]
     text = "\n\n".join(chunks)
-    if len(text) > MAX_DIFF_CHARS:
-        return text[:MAX_DIFF_CHARS] + "\n\n[diff truncated]"
+    if len(text) > limit:
+        return text[:limit] + "\n\n[diff truncated]"
     return text
 
 
@@ -181,7 +205,7 @@ def _finding(item: object) -> Finding:
     )
 
 
-def _fallback(content: str, model: str, cost_usd: float | None) -> AiReview:
+def _fallback(content: str, model: str, cost_usd: float | None, reviewer: str) -> AiReview:
     summary = content.strip()[:280] or (
         "The model returned no output — it likely spent the token budget on reasoning."
     )
@@ -195,4 +219,5 @@ def _fallback(content: str, model: str, cost_usd: float | None) -> AiReview:
         labels=(),
         model=model,
         cost_usd=cost_usd,
+        reviewer=reviewer,
     )
