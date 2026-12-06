@@ -11,7 +11,7 @@ if [ -f .env ]; then
   set +a
 fi
 
-: "${SMEE_URL:?set SMEE_URL in .env (e.g. https://smee.io/9131e4d377683994)}"
+: "${SMEE_URL:?set SMEE_URL in .env (e.g. https://smee.io/<channel>)}"
 PORT="${PORT:-8000}"
 
 pids=()

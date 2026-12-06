@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from importlib import resources
 from typing import Any
 
 import httpx
@@ -42,15 +41,11 @@ Return ONLY a JSON object with this shape:
 Rules: only report real issues you can point at; do not invent file paths; only add a
 suggestion when the fix is simple and mechanical; keep every string short."""
 
-RULES_FILE = "review_rules.md"
 
-
-def load_rules() -> str:
-    """The reusable reviewer rules that ship with the package (see review_rules.md)."""
-    return resources.files("crabsweeper").joinpath(RULES_FILE).read_text(encoding="utf-8")
-
-
-SYSTEM_PROMPT = f"{BASE_PROMPT}\n\n{load_rules().strip()}"
+def system_prompt(rules: str = "") -> str:
+    """The persona and output contract, plus the deployment's review rules when it has any."""
+    rules = rules.strip()
+    return f"{BASE_PROMPT}\n\n{rules}" if rules else BASE_PROMPT
 
 
 async def review(provider: Provider, pull: PullRequest, checks: Sequence[Check]) -> AiReview:
@@ -58,7 +53,7 @@ async def review(provider: Provider, pull: PullRequest, checks: Sequence[Check])
     payload: dict[str, Any] = {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt(provider.review_rules)},
             {"role": "user", "content": user_prompt(pull, checks)},
         ],
         "response_format": {"type": "json_object"},

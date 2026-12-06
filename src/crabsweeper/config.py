@@ -6,6 +6,8 @@ import base64
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from crabsweeper.rules import rules_from_env
+
 DEFAULT_MODEL = "z-ai/glm-5.3-flash"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MENTION = "@crabsweeper"
@@ -47,6 +49,7 @@ class Provider:
     budget: Budget = field(default_factory=Budget)
     max_price: bool = False
     reasoning_effort: str = ""
+    review_rules: str = ""
 
     @property
     def configured(self) -> bool:
@@ -96,6 +99,7 @@ def provider_from_env(env: Mapping[str, str]) -> Provider:
         ),
         max_price=_enabled(env.get("CRABSWEEPER_ENFORCE_MAX_PRICE")),
         reasoning_effort=_reasoning_effort(env, kind),
+        review_rules=rules_from_env(env),
     )
 
 
