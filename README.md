@@ -118,6 +118,42 @@ Studio and set `COMMAND_CODE_API_KEY`; `cmd status` should then report
 `Source: $COMMAND_CODE_API_KEY`. The server also needs `git` 2.32 or newer. The Docker image
 above does not include Node or `cmd`; add them to the image or run the app on the host.
 
+## Static checks as evidence
+
+With `STATIC_CHECKS=on`, a finding must be backed by evidence, and cheap linters supply some
+of it. This is off by default.
+
+- **Tools**: inside the `cmd` reviewer's checkout, Bug Sweeper also checks out the base commit
+  and runs, on the files the pull request touches, each tool that is installed and relevant:
+  `ruff check` for `.py` (with `--isolated --select E9,F`, so the PR's config is ignored),
+  `terraform fmt -check` for `.tf`/`.tfvars` (no `init`, no providers, no network), and
+  `shellcheck --norc` for `.sh`/`.bash`. Nothing from the pull request is executed. Each run
+  has a timeout and a 1 MB output cap; symlinks and paths outside the checkout are skipped.
+- **Only new issues**: an issue counts when it is on the head and not on the base (compared
+  by tool, file, code, and message, since line numbers shift).
+- **In the prompt and the comment**: the new issues go to the `cmd` agent as evidence and
+  into a **Static checks** row of the comment's Verification table, with any tool that was
+  missing, timed out, or failed.
+- **Evidence rule**: every reviewer is told that a `P0`, `P1`, or `P2` finding must carry an
+  `evidence` string: a line quoted from the code at its `file:line`, or a static-check result
+  cited as `<tool> <code>`. After parsing, Bug Sweeper checks the quote against the head file
+  (within three lines of the cited line) or, without a checkout, the file's diff, and checks a
+  citation against the new static issues. A finding that fails is downgraded to `P3` with a
+  note, and `P0`-`P2` labels with no finding left at that level are dropped.
+
+The tools need the checkout, so they run only with `REVIEWER=cmd`; with `openrouter` the
+comment says so and only the evidence rule applies. If `cmd` fails after the checks ran, the
+fallback review still gets the rule and the comment still shows the row.
+
+| Variable | Meaning |
+|---|---|
+| `STATIC_CHECKS` | `on` or `off` (default `off`) |
+| `STATIC_CHECKS_TIMEOUT_SECONDS` | Wall-clock limit per tool run (default `60`) |
+
+Server setup: install whichever tools you want on the app's `PATH`, for example
+`pip install ruff`, `apt-get install shellcheck`, and the `terraform` binary from HashiCorp.
+A tool that is missing is skipped and named in the comment.
+
 ## Configuration
 
 | Variable | Meaning |

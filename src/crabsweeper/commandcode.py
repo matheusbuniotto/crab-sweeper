@@ -111,13 +111,14 @@ class CmdResult:
 
 GitRunner = Callable[[Sequence[str], Path, Mapping[str, str]], Awaitable[None]]
 CmdRunner = Callable[[Sequence[str], Path, Mapping[str, str], str, float], Awaitable[CmdResult]]
+Evidence = Callable[[Path], Awaitable[str]]
 
 _GATES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
     weakref.WeakKeyDictionary()
 )
 
 
-async def review(  # noqa: PLR0913 — the runners are seams for tests
+async def review(  # noqa: PLR0913 — the runners and hooks are seams for tests
     config: CmdReviewer,
     pull: PullRequest,
     checks: Sequence[Check],
@@ -126,8 +127,12 @@ async def review(  # noqa: PLR0913 — the runners are seams for tests
     rules: str = "",
     git: GitRunner | None = None,
     runner: CmdRunner | None = None,
+    evidence: Evidence | None = None,
 ) -> AiReview:
-    """Check out the head, let `cmd` review it, and parse its answer. Raises on any failure."""
+    """Check out the head, let `cmd` review it, and parse its answer. Raises on any failure.
+
+    `evidence`, when given, runs in the checkout first; its text is appended to the prompt.
+    """
     if not pull.head_sha:
         raise CmdReviewError("the pull request has no head SHA")
     async with _gate(config.max_concurrency):
@@ -135,11 +140,14 @@ async def review(  # noqa: PLR0913 — the runners are seams for tests
         async with checkout(
             pull.repo, pull.head_sha, token, parent=config.checkout_dir, git=git or run_git
         ) as path:
+            prompt = build_prompt(pull, checks, rules)
+            if evidence is not None:
+                prompt = f"{prompt}\n\n{await evidence(path)}"
             result = await (runner or run_cmd)(
                 cmd_argv(config),
                 path,
                 cmd_env(os.environ),
-                build_prompt(pull, checks, rules),
+                prompt,
                 config.timeout_seconds,
             )
     review_ = parse_result(result, model=config.model)

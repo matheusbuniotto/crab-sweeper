@@ -59,6 +59,7 @@ class GitHub:
             mergeable=pull.get("mergeable"),
             files=await self._files(repo, number, headers),
             head_sha=str((pull.get("head") or {}).get("sha") or ""),
+            base_sha=str((pull.get("base") or {}).get("sha") or ""),
         )
 
     async def upsert_comment(

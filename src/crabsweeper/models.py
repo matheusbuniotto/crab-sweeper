@@ -35,6 +35,7 @@ class PullRequest:
     mergeable: bool | None
     files: tuple[FileChange, ...]
     head_sha: str = ""
+    base_sha: str = ""
 
     @property
     def additions(self) -> int:
@@ -66,6 +67,7 @@ class Finding:
     detail: str
     file: str | None = None
     line: int | None = None
+    evidence: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,8 +91,29 @@ class AiReview:
 
 
 @dataclass(frozen=True, slots=True)
+class StaticIssue:
+    """One result of a static tool (ruff, terraform fmt, shellcheck) on a touched file."""
+
+    tool: str
+    file: str
+    line: int | None
+    code: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class StaticReport:
+    """Static-check issues that are new on the head versus the base, and what ran."""
+
+    tools: tuple[str, ...] = ()
+    new: tuple[StaticIssue, ...] = ()
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Review:
     request: ReviewRequest
     pull: PullRequest
     checks: tuple[Check, ...]
     ai: AiReview
+    static: StaticReport | None = None
