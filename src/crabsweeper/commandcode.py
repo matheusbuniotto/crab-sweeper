@@ -25,7 +25,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequen
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from crabsweeper.ai import diff_text, pull_context, review_from_data, system_prompt
 from crabsweeper.config import CmdReviewer
@@ -111,7 +111,15 @@ class CmdResult:
 
 GitRunner = Callable[[Sequence[str], Path, Mapping[str, str]], Awaitable[None]]
 CmdRunner = Callable[[Sequence[str], Path, Mapping[str, str], str, float], Awaitable[CmdResult]]
-Evidence = Callable[[Path], Awaitable[str]]
+
+
+class Evidence(Protocol):
+    """A hook that runs in the head checkout: before the agent, and on its parsed answer."""
+
+    async def __call__(self, head: Path) -> str: ...
+
+    def after(self, head: Path, review: AiReview) -> None: ...
+
 
 _GATES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
     weakref.WeakKeyDictionary()
@@ -131,7 +139,8 @@ async def review(  # noqa: PLR0913 — the runners and hooks are seams for tests
 ) -> AiReview:
     """Check out the head, let `cmd` review it, and parse its answer. Raises on any failure.
 
-    `evidence`, when given, runs in the checkout first; its text is appended to the prompt.
+    `evidence`, when given, runs in the checkout first and its text is appended to the
+    prompt; it sees the parsed answer too, while the checkout still exists.
     """
     if not pull.head_sha:
         raise CmdReviewError("the pull request has no head SHA")
@@ -150,7 +159,9 @@ async def review(  # noqa: PLR0913 — the runners and hooks are seams for tests
                 prompt,
                 config.timeout_seconds,
             )
-    review_ = parse_result(result, model=config.model)
+            review_ = parse_result(result, model=config.model)
+            if evidence is not None:
+                evidence.after(path, review_)
     logger.warning(
         "cmd review: %s#%d in %.1fs, tokens in=%s out=%s",
         pull.repo,

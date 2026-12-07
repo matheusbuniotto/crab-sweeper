@@ -74,7 +74,13 @@ async def run_review(
     )
     report = _static_report(settings, evidence)
     if settings.static.enabled:
-        ai = static.enforce_evidence(ai, pull, report, evidence.sources if evidence else {})
+        ai = static.enforce_evidence(
+            ai,
+            pull,
+            report,
+            evidence.sources if evidence else {},
+            complete=bool(evidence and evidence.complete),
+        )
     review = Review(request=request, pull=pull, checks=checks, ai=ai, static=report)
     body = render(review)
     comment_id = await github.upsert_comment(

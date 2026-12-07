@@ -33,6 +33,7 @@ from crabsweeper.static import (
     enforce_evidence,
     new_issues,
     prompt_section,
+    read_sources,
     run_static_checks,
     run_tool,
     safe_files,
@@ -290,13 +291,80 @@ async def test_the_cmd_prompt_carries_the_evidence(tmp_path: Path) -> None:
         prompts.append(prompt)
         return commandcode.CmdResult(0, json.dumps(answer))
 
-    async def evidence(path: Path) -> str:
-        return "# Static checks (marker)"
+    class _Evidence:
+        seen: tuple[bool, str] | None = None
 
+        async def __call__(self, head: Path) -> str:
+            return "# Static checks (marker)"
+
+        def after(self, head: Path, review: AiReview) -> None:
+            self.seen = (head.is_dir(), review.summary)
+
+    evidence = _Evidence()
     config = commandcode.CmdReviewer(checkout_dir=str(tmp_path))
     pull = _pull("a.py")
     await commandcode.review(config, pull, (), token="", git=git, runner=runner, evidence=evidence)
     assert prompts[0].endswith("# Static checks (marker)")
+    # The hook sees the parsed answer while the checkout still exists.
+    assert evidence.seen == (True, "s")
+
+
+async def test_cited_files_outside_the_diff_are_read_from_the_checkout(tmp_path: Path) -> None:
+    head = tmp_path / "head"
+    (head / "infra").mkdir(parents=True)
+    (head / "a.py").write_text("x = 1\n")
+    (head / "infra" / "caller.py").write_text("import a\n\nprint(a.removed_name)\n")
+
+    async def token() -> str:
+        return ""
+
+    hook = StaticEvidence(CONFIG, _pull("a.py", base_sha=""), token)
+    await hook(head)
+    caller = Finding("P1", "Caller breaks", "d", "infra/caller.py", 3, "print(a.removed_name)")
+    made_up = Finding("P1", "Made up", "d", "infra/caller.py", 3, "print(a.other_name)")
+    ghost = Finding("P2", "Ghost file", "d", "nowhere.py", 1, "print(a.removed_name)")
+    hook.after(head, _ai(caller, made_up, ghost))
+    assert hook.complete
+    assert set(hook.sources) == {"a.py", "infra/caller.py"}
+
+    ai = enforce_evidence(
+        _ai(caller, made_up, ghost), _pull("a.py"), None, hook.sources, complete=hook.complete
+    )
+    assert [f.priority for f in ai.findings] == ["P1", "P3", "P3"]
+
+
+async def test_the_cmd_path_keeps_a_quoted_finding_on_an_untouched_file(tmp_path: Path) -> None:
+    async def git(args: Sequence[str], cwd: Path, env: Mapping[str, str]) -> None:
+        if args[0] == "checkout":
+            (cwd / "caller.py").write_text("import a\nprint(a.removed_name)\n")
+
+    finding = {
+        "priority": "P1",
+        "title": "Caller breaks",
+        "detail": "d",
+        "file": "caller.py",
+        "line": 2,
+        "evidence": "print(a.removed_name)",
+    }
+    answer = {
+        "type": "result",
+        "subtype": "success",
+        "finalText": json.dumps({"summary": "s", "findings": [finding]}),
+    }
+
+    async def runner(
+        argv: Sequence[str], cwd: Path, env: Mapping[str, str], prompt: str, timeout: float
+    ) -> commandcode.CmdResult:
+        return commandcode.CmdResult(0, json.dumps(answer))
+
+    async def agent(config: Any, pull: PullRequest, checks: Any, **kwargs: Any) -> AiReview:
+        settings = commandcode.CmdReviewer(checkout_dir=str(tmp_path))
+        return await commandcode.review(settings, pull, checks, git=git, runner=runner, **kwargs)
+
+    github = _GitHub(_pull("a.py", base_sha=""))
+    request = ReviewRequest(1, "acme/widgets", 7, "h", "opened")
+    await run_review(_settings("cmd"), github, request, agent=agent)
+    assert "**[P1]** Caller breaks" in github.comments[-1]
 
 
 # --- the evidence rule ---------------------------------------------------------------------
@@ -348,7 +416,33 @@ def test_a_cited_static_result_is_evidence() -> None:
 def test_a_static_citation_for_another_file_is_not_evidence() -> None:
     report = StaticReport(("ruff",), (_issue(code="F821"),))
     finding = Finding("P1", "t", "d", "b.py", 9, "ruff F821")
-    assert enforce_evidence(_ai(finding), _pull(), report, {}).findings[0].priority == "P3"
+    pull = _pull("b.py", patch="@@ -0,0 +1 @@\n+x = 1\n")
+    assert enforce_evidence(_ai(finding), pull, report, {}).findings[0].priority == "P3"
+
+
+def test_without_a_checkout_or_a_patch_the_quote_is_noted_not_downgraded() -> None:
+    # An untouched file, or a touched one whose patch GitHub omitted (large diff).
+    for pull in (_pull("a.py", patch="@@ -1 +1 @@\n+y\n"), _pull("caller.py")):
+        finding = Finding("P1", "Caller breaks", "d", "caller.py", 3, "print(a.removed_name)")
+        ai = enforce_evidence(_ai(finding), pull, None, {})
+        assert ai.findings[0].priority == "P1"
+        assert "Evidence not verifiable" in ai.findings[0].detail
+        assert ai.labels == ("P1", "bug")
+
+
+def test_a_finding_without_any_evidence_is_still_downgraded_without_a_checkout() -> None:
+    finding = Finding("P1", "Caller breaks", "d", "caller.py", 3)
+    assert enforce_evidence(_ai(finding), _pull(), None, {}).findings[0].priority == "P3"
+
+
+def test_a_file_too_large_to_read_is_noted_not_downgraded(tmp_path: Path) -> None:
+    (tmp_path / "big.py").write_text("x = 1\n" * 200_000)
+    sources = read_sources(tmp_path, ["big.py"])
+    assert sources == {"big.py": None}
+    finding = Finding("P2", "t", "d", "big.py", 3, "x = 1")
+    ai = enforce_evidence(_ai(finding), _pull(), None, sources, complete=True)
+    assert ai.findings[0].priority == "P2"
+    assert "Evidence not verifiable" in ai.findings[0].detail
 
 
 def test_p3_findings_need_no_evidence() -> None:

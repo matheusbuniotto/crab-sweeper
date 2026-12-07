@@ -245,13 +245,16 @@ def safe_files(root: Path, names: Iterable[str]) -> list[str]:
     return kept
 
 
-def read_sources(root: Path, names: Iterable[str]) -> dict[str, str]:
-    """The head text of the touched files, to check quoted evidence against."""
-    sources: dict[str, str] = {}
+Sources = Mapping[str, "str | None"]
+
+
+def read_sources(root: Path, names: Iterable[str]) -> dict[str, str | None]:
+    """The head text of files, to check quoted evidence against. `None`: too large to read."""
+    sources: dict[str, str | None] = {}
     for name in safe_files(root, names):
         path = root / name
-        if path.stat().st_size <= MAX_SOURCE_BYTES:
-            sources[name] = path.read_text(encoding="utf-8", errors="replace")
+        too_large = path.stat().st_size > MAX_SOURCE_BYTES
+        sources[name] = None if too_large else path.read_text(encoding="utf-8", errors="replace")
     return sources
 
 
@@ -302,7 +305,9 @@ class StaticEvidence:
 
     The cmd reviewer awaits it before it starts the agent and adds the returned text to the
     prompt. `report` and `sources` stay here for the comment and the evidence rule, even if
-    the agent fails afterwards and the review falls back to another reviewer.
+    the agent fails afterwards and the review falls back to another reviewer. When the agent
+    answers, `after` reads every file its findings cite (the agent may cite files the pull
+    request does not touch) and marks `sources` complete.
     """
 
     def __init__(
@@ -322,7 +327,13 @@ class StaticEvidence:
         self._git = git or run_git
         self._runner = runner
         self.report: StaticReport | None = None
-        self.sources: dict[str, str] = {}
+        self.sources: dict[str, str | None] = {}
+        self.complete = False
+
+    def after(self, head: Path, review: AiReview) -> None:
+        cited = {f.file for f in review.findings if f.file and f.file not in self.sources}
+        self.sources |= read_sources(head, sorted(cited))
+        self.complete = True
 
     async def __call__(self, head: Path) -> str:
         names = [change.filename for change in self._pull.files]
@@ -373,10 +384,17 @@ def enforce_evidence(
     ai: AiReview,
     pull: PullRequest,
     report: StaticReport | None,
-    sources: Mapping[str, str],
+    sources: Sources,
+    *,
+    complete: bool = False,
 ) -> AiReview:
-    """Downgrade P0 to P2 findings that cite neither quoted code nor a static-check result."""
-    findings = tuple(_checked(f, pull, report, sources) for f in ai.findings)
+    """Downgrade P0 to P2 findings that cite neither quoted code nor a static-check result.
+
+    `sources` holds head texts from a checkout; `complete` says it holds every cited file
+    that exists there. Otherwise a quote on a file with no source and no patch cannot be
+    checked: the finding keeps its priority with a note instead of being downgraded.
+    """
+    findings = tuple(_checked(f, pull, report, sources, complete) for f in ai.findings)
     if findings == ai.findings:
         return ai
     kept = {f.priority for f in findings}
@@ -392,12 +410,17 @@ def _checked(
     finding: Finding,
     pull: PullRequest,
     report: StaticReport | None,
-    sources: Mapping[str, str],
+    sources: Sources,
+    complete: bool,
 ) -> Finding:
-    if finding.priority not in EVIDENCED:
+    if finding.priority not in EVIDENCED or cites_static(finding, report):
         return finding
-    if cites_static(finding, report) or quotes_code(finding, pull, sources):
+    quoted = quotes_code(finding, pull, sources, complete=complete)
+    if quoted:
         return finding
+    if quoted is None:
+        note = "(Evidence not verifiable: no readable source for the cited file.)"
+        return replace(finding, detail=f"{finding.detail} {note}".strip())
     note = f"(Downgraded from {finding.priority}: no cited evidence.)"
     return replace(finding, priority="P3", detail=f"{finding.detail} {note}".strip())
 
@@ -414,18 +437,30 @@ def cites_static(finding: Finding, report: StaticReport | None) -> bool:
     )
 
 
-def quotes_code(finding: Finding, pull: PullRequest, sources: Mapping[str, str]) -> bool:
-    """The evidence is a quote found near `file:line` in the head, or in the file's diff."""
+def quotes_code(
+    finding: Finding, pull: PullRequest, sources: Sources, *, complete: bool = False
+) -> bool | None:
+    """The evidence is a quote found near `file:line` in the head, or in the file's diff.
+
+    `None` means it cannot be checked: the file is too large, or there is neither a head
+    text nor a patch for it and the sources are not complete.
+    """
     quote = _normal(finding.evidence or "")
     if len(quote) < MIN_QUOTE_CHARS or not finding.file or not finding.line:
         return False
-    source = sources.get(finding.file)
-    if source is not None:
+    if finding.file in sources:
+        source = sources[finding.file]
+        if source is None:
+            return None
         lines = source.splitlines()
         start = max(0, finding.line - 1 - QUOTE_WINDOW)
         window = lines[start : finding.line + QUOTE_WINDOW]
         return any(quote in _normal(line) for line in window) or quote in _normal(" ".join(window))
+    if complete:
+        return False
     patch = next((f.patch for f in pull.files if f.filename == finding.file), "")
+    if not patch:
+        return None
     return quote in _normal(" ".join(_patch_lines(patch)))
 
 

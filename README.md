@@ -136,10 +136,14 @@ of it. This is off by default.
   missing, timed out, or failed.
 - **Evidence rule**: every reviewer is told that a `P0`, `P1`, or `P2` finding must carry an
   `evidence` string: a line quoted from the code at its `file:line`, or a static-check result
-  cited as `<tool> <code>`. After parsing, Bug Sweeper checks the quote against the head file
-  (within three lines of the cited line) or, without a checkout, the file's diff, and checks a
-  citation against the new static issues. A finding that fails is downgraded to `P3` with a
-  note, and `P0`-`P2` labels with no finding left at that level are dropped.
+  cited as `<tool> <code>`. After parsing, Bug Sweeper checks a citation against the new
+  static issues, and a quote against the head file (within three lines of the cited line).
+  With `cmd`, that is any file the answer cites, read from the checkout before it is removed,
+  so a finding on a caller outside the diff can keep its priority. Without a checkout, the
+  file's diff is used. A finding that fails is downgraded to `P3` with a note, and `P0`-`P2`
+  labels with no finding left at that level are dropped. When a quote cannot be checked
+  (no checkout and no patch for that file, or a file over 512 KB), the finding keeps its
+  priority with an "evidence not verifiable" note.
 
 The tools need the checkout, so they run only with `REVIEWER=cmd`; with `openrouter` the
 comment says so and only the evidence rule applies. If `cmd` fails after the checks ran, the
