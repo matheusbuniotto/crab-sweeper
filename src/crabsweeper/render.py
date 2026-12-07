@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from crabsweeper.models import AiReview, Check, FileChange, Finding, Review, ReviewRequest
+from crabsweeper.models import (
+    AiReview,
+    Check,
+    FileChange,
+    Finding,
+    Review,
+    ReviewRequest,
+    StaticReport,
+)
 
 MARKER = "<!-- crabsweeper-review -->"
 SEVERE = frozenset({"P0", "P1"})
@@ -240,7 +248,39 @@ def _verification(review: Review) -> list[str]:
         f"| **Evidence reviewed** | {file_count} files, {changed_lines} lines | {evidence_str} |",
         f"| **Findings** | {findings_result} | {findings_evidence} |",
         f"| **Security** | {sec_result} | {sec_evidence} |",
+        *_static_row(review.static),
     ]
+
+
+MAX_STATIC_ROW_ISSUES = 5
+
+
+def _static_row(report: StaticReport | None) -> list[str]:
+    """One table row: static-check issues new on head vs base, and what did not run."""
+    if report is None:
+        return []
+    ran = ", ".join(report.tools) or "none"
+    shown = [
+        f"{issue.tool} {issue.code} `{issue.file}{f':{issue.line}' if issue.line else ''}`"
+        f" {_cell(issue.message)}"
+        for issue in report.new[:MAX_STATIC_ROW_ISSUES]
+    ]
+    if len(report.new) > MAX_STATIC_ROW_ISSUES:
+        shown.append(f"and {len(report.new) - MAX_STATIC_ROW_ISSUES} more")
+    notes = [_cell(note) for note in report.notes]
+    evidence = "<br>".join([f"Tools run: {ran}.", *shown, *notes])
+    return [f"| **Static checks** | {_static_result(report)} | {evidence} |"]
+
+
+def _static_result(report: StaticReport) -> str:
+    if report.new:
+        return f"{len(report.new)} new"
+    return "None new" if report.tools else "Not run"
+
+
+def _cell(text: str) -> str:
+    """Text safe inside a table cell and inline code: no pipes, backticks, or newlines."""
+    return " ".join(text.replace("|", "/").replace("`", "'").split())
 
 
 def _how_it_fits(review: Review) -> list[str]:
@@ -294,6 +334,8 @@ def _findings(ai: AiReview) -> list[str]:
     for finding in ai.findings:
         lines.append(f"- **[{finding.priority}]** {finding.title}{_where(finding)}")
         lines.append(f"  {finding.detail}")
+        if finding.evidence:
+            lines.append(f"  Evidence: `{_cell(finding.evidence)}`")
     return lines
 
 

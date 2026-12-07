@@ -202,6 +202,7 @@ def _finding(item: object) -> Finding:
         detail=str(data.get("detail") or ""),
         file=data.get("file") or None,
         line=line if isinstance(line, int) else None,
+        evidence=str(data.get("evidence") or "").strip() or None,
     )
 
 

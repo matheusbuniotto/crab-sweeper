@@ -17,6 +17,7 @@ DEFAULT_SIZE_THRESHOLD = 400
 REVIEWERS = frozenset({"openrouter", "cmd"})
 DEFAULT_CMD_MAX_TURNS = 25
 DEFAULT_CMD_TIMEOUT_SECONDS = 300.0
+DEFAULT_STATIC_TIMEOUT_SECONDS = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +73,14 @@ class CmdReviewer:
 
 
 @dataclass(frozen=True, slots=True)
+class StaticChecks:
+    """Static checks on the touched files (base vs head) and the evidence rule for findings."""
+
+    enabled: bool = False
+    timeout_seconds: float = DEFAULT_STATIC_TIMEOUT_SECONDS
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     app_id: str
     private_key: str
@@ -81,6 +90,7 @@ class Settings:
     port: int
     reviewer: str = "openrouter"
     cmd: CmdReviewer = field(default_factory=CmdReviewer)
+    static: StaticChecks = field(default_factory=StaticChecks)
 
     @property
     def github_configured(self) -> bool:
@@ -97,6 +107,20 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
         port=int(env.get("PORT", "8000")),
         reviewer=_reviewer(env),
         cmd=cmd_from_env(env),
+        static=static_from_env(env),
+    )
+
+
+def static_from_env(env: Mapping[str, str]) -> StaticChecks:
+    """`STATIC_CHECKS=on|off` (default off) and a per-tool timeout."""
+    value = env.get("STATIC_CHECKS", "off").strip().lower() or "off"
+    if value not in {"on", "off"}:
+        raise ValueError(f"STATIC_CHECKS={value!r} is not 'on' or 'off'")
+    return StaticChecks(
+        enabled=value == "on",
+        timeout_seconds=float(
+            env.get("STATIC_CHECKS_TIMEOUT_SECONDS") or DEFAULT_STATIC_TIMEOUT_SECONDS
+        ),
     )
 
 
